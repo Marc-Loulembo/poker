@@ -392,17 +392,37 @@ export class RoomManager {
         const delay = player.isBot ? 1200 + randomInt(900) : room.settings.turnSeconds * 1000;
         room.game.turnEndsAt = Date.now() + delay;
         const timer = setTimeout(() => {
-          if (room.game?.stage === "betting" && room.game.players[room.game.turnIndex]?.id === player.id) {
+          if (this.turnTimers.get(room.code) !== timer) return;
+          this.turnTimers.delete(room.code);
+          this.turnPlayerIds.delete(room.code);
+          if (room.game?.stage !== "betting" || room.game.players[room.game.turnIndex]?.id !== player.id) return;
+
+          try {
             const action = player.isBot ? chooseBotAction(room.game, player) : { type: "fold" };
             const result = applyAction(room.game, player.id, action);
-            if (!result.ok && player.isBot) {
+            if (!result.ok) {
+              console.warn(`Action automatique invalide pour ${player.name} (${room.code}): ${result.error}`);
               const legal = getLegalActions(room.game, player);
-              applyAction(room.game, player.id, { type: legal?.canCheck ? "check" : "fold" });
+              const fallback = legal?.canCheck ? { type: "check" } : legal?.canCall ? { type: "call" } : { type: "fold" };
+              const fallbackResult = applyAction(room.game, player.id, fallback);
+              if (!fallbackResult.ok) throw new Error(fallbackResult.error);
             }
+          } catch (error) {
+            console.error(`Erreur pendant le tour automatique de ${player.name} (${room.code}):`, error);
+            if (room.game?.stage === "betting" && room.game.players[room.game.turnIndex]?.id === player.id) {
+              try {
+                const legal = getLegalActions(room.game, player);
+                const fallback = legal?.canCheck ? { type: "check" } : legal?.canCall ? { type: "call" } : { type: "fold" };
+                const fallbackResult = applyAction(room.game, player.id, fallback);
+                if (!fallbackResult.ok) console.error(`Action de secours impossible pour ${player.name} (${room.code}): ${fallbackResult.error}`);
+              } catch (fallbackError) {
+                console.error(`Erreur pendant l’action de secours de ${player.name} (${room.code}):`, fallbackError);
+              }
+            }
+          } finally {
             this.updateTurn(room);
           }
         }, delay);
-        timer.unref?.();
         this.turnTimers.set(room.code, timer);
       }
     } else if (room.game?.stage === "finished") {
