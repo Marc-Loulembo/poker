@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071b15">
+  <title>Table privée — Poker de famille</title>
+  <link rel="preconnect" href="/">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Poker de famille">
+        <span class="brand-icon" aria-hidden="true">♠</span>
+        <span><strong>Table privée</strong><small>Texas Hold’em · jetons fictifs</small></span>
+      </a>
+      <div class="connection-pill" id="connection-status"><span class="connection-dot"></span><span id="connection-label">Connexion…</span></div>
+    </header>
+
+    <section class="home-view" id="home-view">
+      <div class="welcome-copy">
+        <span class="kicker">VOTRE TABLE, VOS PROCHES</span>
+        <h1>Une partie entre<br><em>vous et vos amis.</em></h1>
+        <p>Créez un salon privé et partagez son code. Les cartes et les mises sont gérées en temps réel par le serveur.</p>
+        <div class="welcome-facts"><span>♣ &nbsp;2 à 10 joueurs</span><span>◷ &nbsp;Sans argent réel</span></div>
+      </div>
+      <div class="access-grid">
+        <form class="access-card create-card" id="create-form">
+          <div class="card-index">01 <span>CRÉER</span></div>
+          <h2>Ouvrir une table</h2>
+          <label for="create-name">Nom du salon</label>
+          <input id="create-name" name="name" type="text" maxlength="40" value="La partie du soir" required>
+          <label for="create-pseudo">Votre pseudo</label>
+          <input id="create-pseudo" name="pseudo" type="text" maxlength="24" placeholder="Votre prénom" required>
+          <details class="settings-details">
+            <summary>Paramètres de la partie</summary>
+            <div class="settings-grid">
+              <label>Places<input name="maxPlayers" type="number" min="2" max="10" value="8"></label>
+              <label>Départ<input name="startingStack" type="number" min="20" value="1000"></label>
+              <label>Petite blind<input name="smallBlind" type="number" min="1" value="5"></label>
+              <label>Grosse blind<input name="bigBlind" type="number" min="2" value="10"></label>
+              <label>Minimum joueurs<input name="minPlayers" type="number" min="2" max="10" value="2"></label>
+              <label>Temps d’action (s)<input name="turnSeconds" type="number" min="10" max="180" value="30"></label>
+            </div>
+          </details>
+          <button class="button button-primary" type="submit">Créer le salon <span>↗</span></button>
+          <small class="privacy-note">Pour jouer seul, ajoutez un bot depuis la salle d’attente.</small>
+        </form>
+
+        <form class="access-card join-card" id="join-form">
+          <div class="card-index">02 <span>REJOINDRE</span></div>
+          <h2>Retrouver vos amis</h2>
+          <p>Entrez le code à six caractères communiqué par l’hôte.</p>
+          <label for="join-code">Code d’invitation</label>
+          <input class="code-input" id="join-code" name="code" type="text" minlength="6" maxlength="6" placeholder="A2B3CD" autocomplete="one-time-code" required>
+          <label for="join-pseudo">Votre pseudo</label>
+          <input id="join-pseudo" name="pseudo" type="text" maxlength="24" placeholder="Votre prénom" required>
+          <button class="button button-secondary" type="submit">Rejoindre le salon <span>→</span></button>
+          <small class="privacy-note">Vos cartes privées ne sont envoyées qu’à votre appareil.</small>
+        </form>
+      </div>
+    </section>
+
+    <section class="room-view" id="room-view" hidden>
+      <header class="room-header">
+        <div><span class="kicker" id="room-status-label">SALON PRIVÉ</span><h1 id="room-title">La partie du soir</h1></div>
+        <div class="room-header-actions">
+          <button class="button button-outline" id="copy-invite" type="button">Copier le code <b id="invite-code">------</b></button>
+          <button class="button button-quiet" id="leave-room" type="button">Quitter</button>
+        </div>
+      </header>
+
+      <section class="lobby-panel panel" id="lobby-panel">
+        <div class="lobby-main">
+          <div class="lobby-heading"><div><span class="kicker">AVANT DE DISTRIBUER</span><h2>Salle d’attente</h2></div><div class="seat-counter" id="seat-counter">1 / 8 places</div></div>
+          <div class="lobby-player-list" id="lobby-player-list"></div>
+          <div class="invite-callout"><span class="invite-symbol">↗</span><span><b>Invitez vos proches</b><small>Partagez le code pour qu’ils rejoignent cette table.</small></span><strong id="lobby-code">------</strong></div>
+        </div>
+        <aside class="lobby-admin" id="lobby-admin">
+          <span class="kicker">CONFIGURATION</span><h3>Règles de la table</h3>
+          <form id="settings-form" class="settings-grid admin-settings">
+            <label>Places<input name="maxPlayers" type="number" min="2" max="10"></label>
+            <label>Tapis de départ<input name="startingStack" type="number" min="20"></label>
+            <label>Petite blind<input name="smallBlind" type="number" min="1"></label>
+            <label>Grosse blind<input name="bigBlind" type="number" min="2"></label>
+            <label>Minimum joueurs<input name="minPlayers" type="number" min="2"></label>
+            <label>Temps d’action (s)<input name="turnSeconds" type="number" min="10" max="180"></label>
+            <button class="button button-outline" type="submit">Enregistrer</button>
+          </form>
+          <div class="admin-actions"><button class="button button-outline" id="add-bot" type="button">Ajouter un bot <span>＋</span></button><button class="button button-primary" id="start-game" type="button">Démarrer la partie <span>→</span></button><button class="text-button" id="close-room" type="button">Fermer le salon</button></div>
+        </aside>
+      </section>
+
+      <section class="game-view" id="game-view" hidden>
+        <div class="game-toolbar"><div class="phase-chip"><span class="pulse-dot"></span><span id="phase-label">Préflop</span></div><div class="game-toolbar-right"><span id="table-blinds">Blinds 5 / 10</span><button class="button button-outline button-small" id="share-game" type="button">Code <b id="game-code">------</b></button><button class="button button-outline button-small" id="close-game-room" type="button" hidden>Fermer le salon</button></div></div>
+        <section class="table-area" aria-label="Table de poker">
+          <div class="table-oval" aria-hidden="true"></div>
+          <div class="table-center">
+            <div class="pot-label">POT TOTAL</div><div class="pot-value"><span id="pot-total">0</span><small>jetons</small></div>
+            <div class="side-pot-line" id="side-pot-line"></div>
+            <div class="community-cards" id="community-cards" aria-label="Cartes communes"></div>
+            <div class="board-caption" id="board-caption">En attente de la première main</div>
+          </div>
+          <div class="table-seats" id="table-seats"></div>
+        </section>
+
+        <section class="action-feed panel" id="action-feed" aria-live="polite">
+          <div class="list-heading"><span>ACTIONS DE LA MAIN</span><span id="action-count">0</span></div>
+          <div class="action-feed-list" id="action-feed-list"><span class="action-feed-empty">Les actions apparaîtront ici.</span></div>
+        </section>
+
+        <section class="action-panel panel" id="action-panel" hidden>
+          <div class="action-heading"><div><span class="kicker">À VOUS DE JOUER</span><h2 id="action-prompt">Votre décision</h2></div><div class="turn-clock" id="turn-clock">30</div></div>
+          <div class="action-controls">
+            <button class="button button-fold" id="action-fold" type="button">Se coucher</button>
+            <button class="button button-outline" id="action-check-call" type="button">Passer</button>
+            <div class="raise-control" id="raise-control"><label for="raise-amount">Mise totale <b id="raise-range-label">10 – 1000</b></label><div class="raise-input-row"><input id="raise-amount" type="number" min="1" step="1"><input id="raise-range" type="range" min="1" max="1000" value="10"></div><div class="raise-presets"><button data-preset="min" type="button">Min</button><button data-preset="half" type="button">½ pot</button><button data-preset="pot" type="button">Pot</button><button data-preset="max" type="button">Max</button></div></div>
+            <button class="button button-primary" id="action-raise" type="button">Miser</button>
+            <button class="button button-allin" id="action-allin" type="button">Tapis</button>
+          </div>
+          <p class="action-hint" id="action-hint"></p>
+          <div class="coach-suggestion" id="coach-suggestion" hidden>
+            <span class="coach-spark" aria-hidden="true">✦</span>
+            <div class="coach-copy"><span class="coach-label">CONSEIL DU COACH · À VOUS DE CHOISIR</span><strong id="coach-action">Suggestion</strong><p id="coach-reason"></p></div>
+            <button class="button button-coach" id="apply-suggestion" type="button">Jouer ce conseil</button>
+          </div>
+        </section>
+
+        <section class="result-panel panel" id="result-panel" hidden>
+          <div class="result-main"><span class="kicker">MAIN TERMINÉE</span><h2 id="result-title">Résultat</h2><p id="result-description"></p><p class="result-reason" id="result-reason"></p><details class="result-teaching"><summary>Voir les mains et les règles de départage</summary><div id="result-hand-details"></div><p class="ranking-guide"><b>Ordre des mains :</b> quinte flush, carré, full, couleur, quinte, brelan, deux paires, paire, carte haute. À combinaison égale, on compare les cartes restantes (les kickers) dans l’ordre. Les couleurs ♠ ♥ ♦ ♣ n’ont pas de valeur l’une sur l’autre.</p></details><p class="next-hand-status" id="next-hand-status" aria-live="polite"></p></div>
+          <button class="button button-primary" id="next-hand" type="button">Je suis prêt</button>
+        </section>
+
+        <section class="table-bottom">
+          <div class="table-player-list panel"><div class="list-heading"><span>À LA TABLE</span><span id="table-player-count"></span></div><div id="table-player-list"></div></div>
+          <div class="private-tools">
+            <button class="assistant-toggle" id="assistant-toggle" type="button"><span class="assistant-icon">✦</span><span><b>Le coin des apprentis</b><small>Comprendre votre main et les conseils</small></span><span class="toggle-arrow">⌄</span></button>
+            <section class="assistant-panel panel" id="assistant-panel" hidden><div class="assistant-head"><div><span class="kicker">VOTRE ANALYSE PRIVÉE</span><h3 id="assistant-hand">En attente des cartes</h3></div><button id="refresh-assistant" class="icon-button" type="button" aria-label="Actualiser l’analyse">↻</button></div><div class="equity-meter"><div id="equity-bar"></div></div><div class="equity-caption"><span id="equity-label">Chance estimée de gagner ou partager</span><strong id="equity-value">—</strong></div><p class="assistant-advice" id="assistant-advice">Votre estimation apparaîtra lorsque vous aurez reçu vos cartes.</p><ul id="assistant-draws"></ul><div class="assistant-lesson"><span>💡 Astuce</span><p id="assistant-lesson">Les conseils aident à apprendre : vous gardez toujours le choix de votre action.</p></div><small class="estimate-note">Estimation par simulation, indicative et sans garantie. Les autres cartes sont inconnues.</small></section>
+          </div>
+        </section>
+
+        <details class="history-panel panel"><summary>Historique des mains <span id="history-count">0</span></summary><div id="history-list"></div></details>
+      </section>
+    </section>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
